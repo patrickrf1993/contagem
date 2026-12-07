@@ -629,6 +629,7 @@ dialog h2{margin:0 0 4px;font-size:18px}
       </section>
       <section class="dws"><h3>Permissões</h3>
         <label class="sw"><span class="swt"><b>Pode baixar a contagem</b><small id="dwExpTxt"></small></span><input type="checkbox" role="switch" id="dwExp"><span class="tg" aria-hidden="true"></span></label>
+        <label class="sw"><span class="swt"><b>Arquivo da planilha</b><small id="dwPlanTxt"></small></span><input type="checkbox" role="switch" id="dwPlan"><span class="tg" aria-hidden="true"></span></label>
       </section>
       <section class="dws" id="dwAcesso"><h3>Acesso</h3><div class="uacts" id="dwActs"></div><small class="nota" id="dwInfo"></small></section>
     </div>
@@ -944,7 +945,7 @@ function tabs(){
   $('#fechBtn').hidden=!pode||!!f; $('#fechBtnM').hidden=!pode||!!f;
   $('#fechBar').hidden=!f;
   if(f){ $('#fechTxt').textContent='Contagem de '+depNome(S.dep)+' fechada por '+(f.nome||'gestor')+' às '+hora(f.t)+' ('+f.contados+' de '+f.total+' itens). Ninguém altera mais os valores deste dia.'; $('#reabrirBtn').hidden=!pode; }
-  $('#dlDep').hidden=!(S.me&&S.me.exporta&&d); $('#dlCsv').hidden=!(S.me&&S.me.admin);
+  $('#dlDep').hidden=!(S.me&&S.me.exporta&&d); $('#dlCsv').hidden=!(S.me&&S.me.planilha);
 }
 function match(it){
   const k=K(S.dep,it.c), v=val(k);
@@ -1304,7 +1305,7 @@ function renderMe(){
   $('#meBtn').textContent=S.me.nome.split(' ')[0];
   $('#menuWho').textContent=S.me.nome+' ('+S.me.login+') · '+papelTxt();
   $('#mAdmin').hidden=!gestor(); $('#mPainel').hidden=!gestor(); $('#mSenha').hidden=!!S.me.admin; $('#sideSenha').hidden=!!S.me.admin;
-  $('#dlBtn').hidden=!S.me.exporta; $('#pExp').hidden=!S.me.exporta; $('#pCsv').hidden=!S.me.admin; $('#mRel').hidden=!S.me.exporta;
+  $('#dlBtn').hidden=!S.me.exporta; $('#pExp').hidden=!S.me.exporta; $('#pCsv').hidden=!S.me.planilha; $('#mRel').hidden=!S.me.exporta;
   $('#dlBtn').textContent=S.me.admin?'Baixar do dia':'Relatório';
   $('#sideAv').textContent=iniciais(S.me.nome); $('#sideNome').textContent=S.me.nome;
   $('#sidePapel').textContent=S.me.admin?'Administrador geral':S.me.papel==='gestor'?'Gestor · '+myDeps().map(d=>d.nome).join(', '):'Contagem · '+myDeps().map(d=>d.nome).join(', ');
@@ -1512,7 +1513,7 @@ function linhaUser(u){
   const si=el('div','usit'), est=!u.ativo?'off':u.online?'on':'';
   const l1=el('span','s1 '+est); l1.append(el('i'), !u.ativo?'Bloqueado':u.online?'Conectado agora':u.ultimo?'Desconectado':'Nunca entrou');
   si.append(l1, el('small',null,u.online?(u.online.ap||''):u.ultimo?rotuloQuando(u.ultimo):u.criado?'criado em '+new Date(u.criado).toLocaleDateString('pt-BR'):''));
-  meta.append(el('span','utipo'+(g?' g':''),g?'Gestor de área':'Funcionário'), st, el('span','udl'+(u.exporta?' on':''),u.exporta?'Pode baixar':'Não baixa'), si);
+  meta.append(el('span','utipo'+(g?' g':''),g?'Gestor de área':'Funcionário'), st, el('span','udl'+(u.exporta||u.planilha?' on':''),u.exporta&&u.planilha?'Baixa relatório e planilha':u.exporta?'Pode baixar':u.planilha?'Baixa a planilha':'Não baixa'), si);
   const ed=el('button','ghost ued','Editar'); ed.setAttribute('aria-label','Editar '+u.nome); ed.onclick=()=>abrirDrawer(u);
   r.append(up,meta,ed); return r;
 }
@@ -1555,7 +1556,7 @@ $('#uSetor').onchange=e=>{ S.uf.setor=e.target.value; renderUsers(); };
 let DW=null;
 function abrirDrawer(u, resp){
   const novo=!u;
-  DW={u, papel:u?u.papel:'func', resp:u?u.resp:(!S.me.admin?S.me.login:(resp||S.adminLogin)), deps:new Set(u?u.deps:[]), exporta:u?!!u.exporta:false, sujo:false};
+  DW={u, papel:u?u.papel:'func', resp:u?u.resp:(!S.me.admin?S.me.login:(resp||S.adminLogin)), deps:new Set(u?u.deps:[]), exporta:u?!!u.exporta:false, planilha:u?!!u.planilha:false, sujo:false};
   $('#dwNome').value=u?u.nome:''; $('#dwLogin').value=u?u.login:''; $('#dwLogin').disabled=!novo; delete $('#dwLogin').dataset.touched;
   $('#dwSenha').value=''; $('#dwSenhaBox').hidden=!novo; $('#dwMsg').textContent='';
   $('#dwDel').hidden=novo; $('#dwAcesso').hidden=novo; $('#dwSave').textContent=novo?'Criar usuário':'Salvar alterações';
@@ -1607,6 +1608,8 @@ function dwRender(){
   // permissão de download
   const ex=$('#dwExp'); ex.checked=DW.exporta; ex.disabled=!S.me.exporta&&!DW.exporta;
   $('#dwExpTxt').textContent=ex.disabled?'Você não tem esta permissão para repassar':DW.papel==='gestor'?'Ele baixa o relatório da área e pode liberar para a equipe':'Mostra o botão do relatório em Excel dos setores dele';
+  const pl=$('#dwPlan'); pl.checked=DW.planilha; pl.disabled=!S.me.planilha&&!DW.planilha;
+  $('#dwPlanTxt').textContent=pl.disabled?'Você não tem esta permissão para repassar':'Mostra o botão "Arquivo da planilha" (CSV lido pela macro Baixar Contagem), no computador'+(DW.papel==='gestor'?'; pode liberar para a equipe':'');
   // acesso (só na edição)
   if(u){
     const a=$('#dwActs'); a.innerHTML='';
@@ -1642,7 +1645,7 @@ async function dwSalvar(){
   if(!nome) return msg('Informe o nome.');
   if(novo && !/^[a-z0-9._-]{3,30}$/.test(login)) return msg('Usuário: 3 a 30 letras minúsculas, números, ponto ou hífen, sem espaço nem acento.');
   if(novo && $('#dwSenha').value.length<6) return msg('A senha precisa ter pelo menos 6 caracteres.');
-  const body={acao:'salvar',login,nome,deps:DEPS.map(d=>d.id).filter(d=>DW.deps.has(d)),exporta:DW.exporta};
+  const body={acao:'salvar',login,nome,deps:DEPS.map(d=>d.id).filter(d=>DW.deps.has(d)),exporta:DW.exporta,planilha:DW.planilha};
   if(novo){ body.criar=true; body.senha=$('#dwSenha').value; body.ativo=true; }
   if(S.me.admin){ body.papel=DW.papel; if(DW.papel==='func') body.resp=DW.resp||S.adminLogin; }
   if(!novo && S.me.admin && DW.papel!==u.papel && !confirm(DW.papel==='gestor'
@@ -1665,6 +1668,7 @@ $('#dwX').onclick=()=>fecharDrawer(); $('#dwCancel').onclick=()=>fecharDrawer();
 $('#dwSave').onclick=dwSalvar; $('#dwDel').onclick=dwExcluir;
 $('#dwResp').onchange=e=>{ DW.resp=e.target.value; DW.sujo=true; dwRender(); };
 $('#dwExp').onchange=e=>{ DW.exporta=e.target.checked; DW.sujo=true; dwRender(); };
+$('#dwPlan').onchange=e=>{ DW.planilha=e.target.checked; DW.sujo=true; dwRender(); };
 $('#dwNome').addEventListener('input',()=>{ if(!DW) return; DW.sujo=true;
   if(!DW.u && !$('#dwLogin').dataset.touched){ const p=$('#dwNome').value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9\s]/g,'').split(/\s+/).filter(Boolean);
     $('#dwLogin').value=p.length>1?p[0]+'.'+p[p.length-1]:(p[0]||''); }

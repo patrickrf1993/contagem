@@ -101,7 +101,7 @@ function iguais(a, b) {
 
 /* ---------- usuários ---------- */
 // papéis: administrador geral (variáveis do Vercel), gestor de área e funcionário
-function mestre(setores) { return { login: ADMIN_U, nome: ADMIN_NOME, admin: true, ativo: true, exporta: true, deps: idsAtivos(setores), v: 0 }; }
+function mestre(setores) { return { login: ADMIN_U, nome: ADMIN_NOME, admin: true, ativo: true, exporta: true, planilha: true, deps: idsAtivos(setores), v: 0 }; }
 function normalizar(u, setores) {
   const at = idsAtivos(setores);
   u.setores = setores;
@@ -109,7 +109,7 @@ function normalizar(u, setores) {
   u.deps = u.admin ? at : (u.deps || []).filter(d => at.includes(d));
   return u;
 }
-const perfil = u => ({ login: u.login, nome: u.nome, admin: !!u.admin, papel: u.papel || (u.admin ? 'admin' : 'func'), deps: u.deps || [], exporta: !!(u.admin || u.exporta) });
+const perfil = u => ({ login: u.login, nome: u.nome, admin: !!u.admin, papel: u.papel || (u.admin ? 'admin' : 'func'), deps: u.deps || [], exporta: !!(u.admin || u.exporta), planilha: !!(u.admin || u.planilha) });
 const gestorOuAdmin = u => !!(u.admin || u.papel === 'gestor');
 
 // opcoes.escrita: aceita gravações de um aparelho que ficou sem sinal e perdeu a vez,

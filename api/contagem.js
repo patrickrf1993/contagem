@@ -1,7 +1,7 @@
 const L = require('./_lib');
 const num = v => (typeof v === 'number' && isFinite(v) && v >= 0) ? v : null;
-const mesmo = (a, b) => (!a && !b) || (a && b && a.total === b.total && (a.m || null) === (b.m || null) && a.q === b.q && JSON.stringify(a.p || null) === JSON.stringify(b.p || null));
-const resumo = r => r ? { total: r.total, q: r.q, m: r.m || null, p: r.p || undefined, by: r.by || '' } : null;
+const mesmo = (a, b) => (!a && !b) || (a && b && a.total === b.total && (a.m || null) === (b.m || null) && a.q === b.q && JSON.stringify(a.p || null) === JSON.stringify(b.p || null) && (a.rep || null) === (b.rep || null));
+const resumo = r => r ? { total: r.total, q: r.q, m: r.m || null, p: r.p || undefined, rep: r.rep || undefined, by: r.by || '' } : null;
 // parcelas somadas (ex.: 10 + 2 volumes); só guarda se baterem com a quantidade
 function parcelas(p, q) {
   if (!Array.isArray(p) || p.length < 2 || p.length > 100) return undefined;
@@ -12,6 +12,9 @@ function parcelas(p, q) {
 }
 const horaTxt = t => new Date(t).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
 const RE_DATA = /^\d{4}-\d{2}-\d{2}$/;
+const brData = d => d.split('-').reverse().join('/');
+// "repetir a contagem anterior": guarda a data da contagem copiada (tem de ser anterior ao dia contado)
+const repDe = (val, data) => (val && typeof val.rep === 'string' && RE_DATA.test(val.rep) && val.rep < data) ? val.rep : undefined;
 
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -148,12 +151,14 @@ module.exports = async (req, res) => {
         if (total === null || q === null) { recusados.push({ k, motivo: 'valor' }); return; }
         depois = { q, m, total, by: u.nome, u: u.login, t: agora, tc };
         const pp = parcelas(val.p, q); if (pp) depois.p = pp;
+        const rp = repDe(val, data); if (rp && m === null && !pp) depois.rep = rp;
       }
       if (mesmo(antes, depois)) return;
       cmds.push(depois ? ['HSET', kItens, k, JSON.stringify(depois)] : ['HDEL', kItens, k]);
       if (depois) gravados.add(depDe(k));
       if (depois && depois.m) cmds.push(['HSET', 'fatores', k, String(depois.m)]);   // lembra a quantidade por volume
       cmds.push(...L.cmdsLog({ t: agora, u: u.login, nome: u.nome, acao: !antes ? 'contou' : (!depois ? 'apagou' : 'alterou'), data, k, antes: resumo(antes), depois: resumo(depois), obs,
+        detalhe: depois && depois.rep ? 'Repetiu a contagem de ' + brData(depois.rep) + ' (sem contar de novo)' : undefined,
         tc: tc < agora - 60000 ? tc : undefined }));
     });
 

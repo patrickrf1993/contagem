@@ -84,6 +84,9 @@ li.locked .links{display:none}
 .u{font-size:12px;color:var(--muted);width:30px}
 .links{display:flex;gap:6px 12px;flex-wrap:wrap}
 .x{border:0;background:none;color:var(--muted);font-size:12.5px;padding:4px 0 0;text-decoration:underline;text-underline-offset:2px}
+.rep{border:1px solid var(--accent);background:var(--accent-soft);color:var(--accent);font-size:12.5px;font-weight:600;border-radius:999px;padding:5px 11px;margin-top:4px;min-height:32px;font-variant-numeric:tabular-nums}
+.rep[hidden]{display:none}
+.sub .rp{color:var(--accent)}
 .vol{display:none;align-items:center;gap:8px;margin-top:8px;padding:8px 10px;background:var(--soft);border-radius:10px;font-variant-numeric:tabular-nums;flex-wrap:wrap}
 li.multi .vol{display:flex}
 .soma{display:none;align-items:center;gap:8px;margin-top:8px;padding:8px 10px;border:1px dashed var(--accent);border-radius:10px;flex-wrap:wrap}
@@ -388,7 +391,8 @@ dialog h2{margin:0 0 4px;font-size:18px}
   li.it .in{justify-content:flex-end}
   li.it .in input{width:140px;font-size:17px;min-height:42px;border-radius:8px}
   li.it .vol,li.it .soma{grid-column:2 / -1}
-  li.it .sub .sc,li.it .sub .ok{display:none}
+  li.it .sub .sc,li.it .sub .ok,li.it .sub .rp{display:none}
+  li.it .rep{font-size:12px;white-space:nowrap;padding:3px 9px;min-height:0}
   li.it .links{gap:12px;flex-wrap:nowrap}
   li.it .x{font-size:12px;white-space:nowrap}
   li.it .in input{width:128px}
@@ -980,7 +984,7 @@ function item(it){
   const li=el('li','it'+(inativo(it)?' inat':''));
   li.innerHTML='<span class="cod"></span>'+
     '<div class="txt"><div class="nm"></div><div class="sub"></div><div class="obsl" hidden></div><div class="parc"></div>'+
-    '<div class="links"><button class="x mv" type="button">Contar por volumes</button><button class="x add" type="button">+ Somar</button><button class="x ob" type="button">Observação</button></div></div>'+
+    '<div class="links"><button class="rep" type="button" hidden></button><button class="x mv" type="button">Contar por volumes</button><button class="x add" type="button">+ Somar</button><button class="x ob" type="button">Observação</button></div></div>'+
     '<div class="in"><input class="q" inputmode="decimal" enterkeyhint="next"><span class="u"></span></div>'+
     '<span class="det"></span><span class="ref"></span><span class="var"></span><span class="who"></span>'+
     '<div class="vol"><input class="v" inputmode="decimal" enterkeyhint="next" aria-label="Volumes"><small>volumes ×</small><input class="f" inputmode="decimal" aria-label="Quantidade por volume"><span class="eq"></span></div>'+
@@ -990,7 +994,7 @@ function item(it){
   li.querySelector('.cod').textContent=cod;
   li.querySelector('.u').textContent=und;
   const q=li.querySelector('.q'), v=li.querySelector('.v'), f=li.querySelector('.f'), x=li.querySelector('.mv'), add=li.querySelector('.add'), ob=li.querySelector('.ob'),
-        eq=li.querySelector('.eq'), sIn=li.querySelector('.s'), sBtn=li.querySelector('.soma button'), parc=li.querySelector('.parc');
+        eq=li.querySelector('.eq'), sIn=li.querySelector('.s'), sBtn=li.querySelector('.soma button'), parc=li.querySelector('.parc'), rp=li.querySelector('.rep');
   q.setAttribute('aria-label','Quantidade de '+nome);
   const fatorPadrao=()=> (S.fatores[key]!=null ? S.fatores[key] : fatorCat);
   const multi=()=>li.classList.contains('multi');
@@ -1007,11 +1011,15 @@ function item(it){
     [q,v,f,sIn].forEach(e=>e.disabled=fch);
     if(has(cur)) s.append(el('span',pend?'pend':'ok', pend?(S.online?'  · enviando…':'  · guardado, aguardando sinal'):'  ✓ '+(cur.by||'contado')+(cur.t?' às '+hora(cur.t):'')));
     else if(pend) s.append(el('span','pend', S.online?'  · apagando…':'  · apagado, aguardando sinal'));
+    if(has(cur)&&cur.rep) s.append(el('span','rp','  · repetiu '+brc(cur.rep)));
     const r=refVal(key), vr=has(cur)?varDe(key,cur.total):null, dv=vr!=null&&Math.abs(vr)>VAR_ALERTA;
+    // botão "repetir a contagem anterior": só para item ainda não contado, com contagem anterior e setor aberto
+    rp.hidden=has(cur)||fch||r==null;
+    if(!rp.hidden) rp.textContent='Repetir '+brc(refData(dep))+': '+ftot(r,und)+' '+und;
     li.classList.toggle('diverge',dv);
     if(dv) s.append(el('span','dv','  · '+pct(vr)+' vs '+brc(refData(dep))));
     // colunas do computador
-    li.querySelector('.det').textContent=has(cur)?(cur.m?((cur.p&&cur.p.length>1?'('+cur.p.map(n=>fmt(n,6)).join('+')+')':fmt(cur.q,6))+' × '+fmt(cur.m,6)):(cur.p&&cur.p.length>1?cur.p.map(n=>fmt(n,6)).join(' + '):'direto')):'';
+    li.querySelector('.det').textContent=!has(cur)?'':cur.rep?'repetiu '+brc(cur.rep):(cur.m?((cur.p&&cur.p.length>1?'('+cur.p.map(n=>fmt(n,6)).join('+')+')':fmt(cur.q,6))+' × '+fmt(cur.m,6)):(cur.p&&cur.p.length>1?cur.p.map(n=>fmt(n,6)).join(' + '):'direto'));
     li.querySelector('.ref').textContent=r!=null?ftot(r,und):'—';
     const ve=li.querySelector('.var'); ve.textContent=vr!=null?pct(vr):''; ve.classList.toggle('w',dv);
     const wh=li.querySelector('.who'); wh.textContent='';
@@ -1043,6 +1051,10 @@ function item(it){
   }
   function gravarDireto(total, p){ if(!confere(total)){ li._sync(true); return false; } put(key,{q:total,m:null,total,p:(p&&p.length>1)?p:undefined}); li._sync(); return true; }
   function gravarVol(vol, m, p){ const t=round(vol*m); if(!confere(t)){ li._sync(true); return false; } put(key,{q:vol,m,total:t,p:(p&&p.length>1)?p:undefined}); q.value=fin(t); li._sync(); return true; }
+  // sem movimentação desde a última contagem: usa o mesmo valor, marcado como repetido
+  rp.onclick=()=>{ const r=refVal(key), d=refData(dep); if(r==null||!d||S.fech[dep]||has(val(key))) return li._sync();
+    if(li.classList.contains('somando')) fecharSoma();
+    put(key,{q:r,m:null,total:r,rep:d}); li._sync(true); };
 
   // tocar no campo de quantidade já passa para a digitação direta e fecha volumes e soma
   const paraDireto=()=>{ if(S.fech[dep]) return;
@@ -1226,6 +1238,7 @@ const nomeAba=(s,usados)=>{ let b=String(s).replace(/[\\\/\?\*\[\]:]/g,' ').trim
 const estiloQtd=(n,und)=>ehTon(und)?XS.ton:(Number.isInteger(n)?XS.int:XS.dec);
 function comoContado(v,und){
   if(!has(v)) return '';
+  if(v.rep) return 'repetiu a contagem de '+br(v.rep);
   const p=v.p&&v.p.length>1?v.p:null, f=n=>fmt(n,6);
   if(v.m) return (p?'('+p.map(f).join(' + ')+')':f(v.q))+' volume(s) × '+f(v.m)+' '+und;
   return p?'soma: '+p.map(f).join(' + '):'direto';

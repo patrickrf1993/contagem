@@ -208,6 +208,15 @@ table.tb{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric
 .cols{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:12px}
 .pc{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:18px 20px;min-width:0}
 .pc.c2{flex:2 1 520px} .pc.c1{flex:1 1 300px}
+/* painel: o Ritmo do dia fica do tamanho do gráfico e as Movimentações sobem logo abaixo dele */
+.pgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:12px;align-items:start}
+@media (min-width:900px){
+  .pgrid{grid-template-columns:minmax(0,2fr) minmax(300px,1fr);grid-template-areas:"a r" "a m" "d m";grid-template-rows:auto 1fr auto}
+  .pgrid .ga{grid-area:a;align-self:stretch} .pgrid .gr{grid-area:r} .pgrid .gd{grid-area:d} .pgrid .gm{grid-area:m;align-self:stretch}
+  /* as Movimentações acompanham a altura da coluna da esquerda e rolam por dentro */
+  .pgrid .gm{contain:size;min-height:320px;display:flex;flex-direction:column}
+  .pgrid .gm #pEv{flex:1 1 0;min-height:0;overflow:auto;margin-right:-8px;padding-right:8px}
+}
 .pc h2{margin:0;font-family:var(--serif);font-size:20px;font-weight:700}
 .pc .ph2{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap}
 .pc .ph2 small{color:var(--muted);font-size:13.5px}
@@ -320,6 +329,7 @@ dialog h2{margin:0 0 4px;font-size:18px}
 .sbox input{width:18px;height:18px;accent-color:var(--accent);margin:0;flex:none}
 .sbox b{display:block;font-weight:600} .sbox small{display:block;font-size:12px;color:var(--muted)}
 .sw{display:flex;align-items:center;gap:14px;cursor:pointer;margin:0;font-size:14.5px}
+.sw[hidden]{display:none}
 .swt{flex:1;display:flex;flex-direction:column}
 .swt b{font-weight:500} .swt small{font-size:12.5px;color:var(--muted)}
 .sw input{position:absolute;opacity:0;width:1px;height:1px}
@@ -524,13 +534,11 @@ dialog h2{margin:0 0 4px;font-size:18px}
   </header>
   <main class="wrap">
     <div class="kpis" id="pKpis"></div>
-    <div class="cols">
-      <section class="pc c2"><div class="ph2"><h2>Andamento por setor</h2><small>toque no setor para abrir a contagem</small></div><div class="scroll"><div class="minw" id="pSetores"></div></div></section>
-      <section class="pc c1"><div class="ph2"><h2>Ritmo do dia</h2><small>itens contados por hora</small></div><div id="pHoras"></div></section>
-    </div>
-    <div class="cols">
-      <section class="pc c2"><div class="ph2"><h2>Divergências para conferir</h2><small id="pDivSub"></small></div><div class="scroll"><div class="minw" id="pDiv"></div></div></section>
-      <section class="pc c1 feed"><div class="ph2"><h2>Movimentações</h2><button class="lnk" data-go="log">Ver relatório</button></div><div id="pEv"></div></section>
+    <div class="pgrid">
+      <section class="pc ga"><div class="ph2"><h2>Andamento por setor</h2><small>toque no setor para abrir a contagem</small></div><div class="scroll"><div class="minw" id="pSetores"></div></div></section>
+      <section class="pc gr"><div class="ph2"><h2>Ritmo do dia</h2><small>itens contados por hora</small></div><div id="pHoras"></div></section>
+      <section class="pc gd"><div class="ph2"><h2>Divergências para conferir</h2><small id="pDivSub"></small></div><div class="scroll"><div class="minw" id="pDiv"></div></div></section>
+      <section class="pc gm feed"><div class="ph2"><h2>Movimentações</h2><button class="lnk" data-go="log">Ver relatório</button></div><div id="pEv"></div></section>
     </div>
   </main>
 </section>
@@ -646,6 +654,7 @@ dialog h2{margin:0 0 4px;font-size:18px}
       <section class="dws"><h3>Permissões</h3>
         <label class="sw"><span class="swt"><b>Pode baixar a contagem</b><small id="dwExpTxt"></small></span><input type="checkbox" role="switch" id="dwExp"><span class="tg" aria-hidden="true"></span></label>
         <label class="sw"><span class="swt"><b>Arquivo da planilha</b><small id="dwPlanTxt"></small></span><input type="checkbox" role="switch" id="dwPlan"><span class="tg" aria-hidden="true"></span></label>
+        <label class="sw" id="dwCadBox"><span class="swt"><b>Cadastrar setores e insumos</b><small id="dwCadTxt"></small></span><input type="checkbox" role="switch" id="dwCad"><span class="tg" aria-hidden="true"></span></label>
       </section>
       <section class="dws" id="dwAcesso"><h3>Acesso</h3><div class="uacts" id="dwActs"></div><small class="nota" id="dwInfo"></small></section>
     </div>
@@ -1581,7 +1590,7 @@ $('#uSetor').onchange=e=>{ S.uf.setor=e.target.value; renderUsers(); };
 let DW=null;
 function abrirDrawer(u, resp){
   const novo=!u;
-  DW={u, papel:u?u.papel:'func', resp:u?u.resp:(!S.me.admin?S.me.login:(resp||S.adminLogin)), deps:new Set(u?u.deps:[]), exporta:u?!!u.exporta:false, planilha:u?!!u.planilha:false, sujo:false};
+  DW={u, papel:u?u.papel:'func', resp:u?u.resp:(!S.me.admin?S.me.login:(resp||S.adminLogin)), deps:new Set(u?u.deps:[]), exporta:u?!!u.exporta:false, planilha:u?!!u.planilha:false, cadastro:u?!!u.cadastro:false, sujo:false};
   $('#dwNome').value=u?u.nome:''; $('#dwLogin').value=u?u.login:''; $('#dwLogin').disabled=!novo; delete $('#dwLogin').dataset.touched;
   $('#dwSenha').value=''; $('#dwSenhaBox').hidden=!novo; $('#dwMsg').textContent='';
   $('#dwDel').hidden=novo; $('#dwAcesso').hidden=novo; $('#dwSave').textContent=novo?'Criar usuário':'Salvar alterações';
@@ -1635,6 +1644,9 @@ function dwRender(){
   $('#dwExpTxt').textContent=ex.disabled?'Você não tem esta permissão para repassar':DW.papel==='gestor'?'Ele baixa o relatório da área e pode liberar para a equipe':'Mostra o botão do relatório em Excel dos setores dele';
   const pl=$('#dwPlan'); pl.checked=DW.planilha; pl.disabled=!S.me.planilha&&!DW.planilha;
   $('#dwPlanTxt').textContent=pl.disabled?'Você não tem esta permissão para repassar':'Mostra o botão "Arquivo da planilha" (CSV lido pela macro Baixar Contagem), no computador'+(DW.papel==='gestor'?'; pode liberar para a equipe':'');
+  // cadastrar setores e insumos: só o administrador geral vê e libera
+  $('#dwCadBox').hidden=!S.me.admin; $('#dwCad').checked=DW.cadastro;
+  $('#dwCadTxt').textContent='Envia os setores e a lista de insumos de todos os setores pelo botão "Enviar insumos ao app" da planilha de contagem';
   // acesso (só na edição)
   if(u){
     const a=$('#dwActs'); a.innerHTML='';
@@ -1671,6 +1683,7 @@ async function dwSalvar(){
   if(novo && !/^[a-z0-9._-]{3,30}$/.test(login)) return msg('Usuário: 3 a 30 letras minúsculas, números, ponto ou hífen, sem espaço nem acento.');
   if(novo && $('#dwSenha').value.length<6) return msg('A senha precisa ter pelo menos 6 caracteres.');
   const body={acao:'salvar',login,nome,deps:DEPS.map(d=>d.id).filter(d=>DW.deps.has(d)),exporta:DW.exporta,planilha:DW.planilha};
+  if(S.me.admin) body.cadastro=DW.cadastro;
   if(novo){ body.criar=true; body.senha=$('#dwSenha').value; body.ativo=true; }
   if(S.me.admin){ body.papel=DW.papel; if(DW.papel==='func') body.resp=DW.resp||S.adminLogin; }
   if(!novo && S.me.admin && DW.papel!==u.papel && !confirm(DW.papel==='gestor'
@@ -1694,6 +1707,7 @@ $('#dwSave').onclick=dwSalvar; $('#dwDel').onclick=dwExcluir;
 $('#dwResp').onchange=e=>{ DW.resp=e.target.value; DW.sujo=true; dwRender(); };
 $('#dwExp').onchange=e=>{ DW.exporta=e.target.checked; DW.sujo=true; dwRender(); };
 $('#dwPlan').onchange=e=>{ DW.planilha=e.target.checked; DW.sujo=true; dwRender(); };
+$('#dwCad').onchange=e=>{ DW.cadastro=e.target.checked; DW.sujo=true; dwRender(); };
 $('#dwNome').addEventListener('input',()=>{ if(!DW) return; DW.sujo=true;
   if(!DW.u && !$('#dwLogin').dataset.touched){ const p=$('#dwNome').value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9\s]/g,'').split(/\s+/).filter(Boolean);
     $('#dwLogin').value=p.length>1?p[0]+'.'+p[p.length-1]:(p[0]||''); }

@@ -109,7 +109,7 @@ function normalizar(u, setores) {
   u.deps = u.admin ? at : (u.deps || []).filter(d => at.includes(d));
   return u;
 }
-const perfil = u => ({ login: u.login, nome: u.nome, admin: !!u.admin, papel: u.papel || (u.admin ? 'admin' : 'func'), deps: u.deps || [], exporta: !!(u.admin || u.exporta), planilha: !!(u.admin || u.planilha) });
+const perfil = u => ({ login: u.login, nome: u.nome, admin: !!u.admin, papel: u.papel || (u.admin ? 'admin' : 'func'), deps: u.deps || [], exporta: !!(u.admin || u.exporta), planilha: !!(u.admin || u.planilha), cadastro: !!(u.admin || u.cadastro) });
 const gestorOuAdmin = u => !!(u.admin || u.papel === 'gestor');
 
 // opcoes.escrita: aceita gravações de um aparelho que ficou sem sinal e perdeu a vez,

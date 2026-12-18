@@ -1,7 +1,7 @@
 const L = require('./_lib');
 const papelDe = r => (r && r.papel === 'gestor') ? 'gestor' : 'func';
 const respDe = r => (r && r.resp) || L.ADMIN_U;
-const semSegredo = (login, r) => ({ login, nome: r.nome, deps: r.deps || [], ativo: !!r.ativo, exporta: !!r.exporta, planilha: !!r.planilha, criado: r.criado || null, papel: papelDe(r), resp: respDe(r) });
+const semSegredo = (login, r) => ({ login, nome: r.nome, deps: r.deps || [], ativo: !!r.ativo, exporta: !!r.exporta, planilha: !!r.planilha, cadastro: !!r.cadastro, criado: r.criado || null, papel: papelDe(r), resp: respDe(r) });
 const RE_DATA = /^\d{4}-\d{2}-\d{2}$/;
 
 async function todos() {
@@ -23,7 +23,11 @@ module.exports = async (req, res) => {
   if (!L.base(req, res)) return;
   try {
     const u = await L.exigirUsuario(req, res); if (!u) return;
-    if (!L.gestorOuAdmin(u)) return res.status(403).json({ erro: 'admin' });
+    // "Cadastrar setores e insumos": permissão que o administrador geral liga por pessoa
+    // (usada pela macro "Enviar insumos ao app" da planilha); vale para todos os setores
+    const cadastra = !!(u.admin || u.cadastro);
+    const acao0 = String((req.method === 'GET' ? req.query.acao : L.corpo(req).acao) || '');
+    if (!L.gestorOuAdmin(u) && !(cadastra && (acao0 === 'catalogo' || acao0 === 'setores'))) return res.status(403).json({ erro: 'admin' });
     const nomeSetor = id => (u.setores.find(s => s.id === id) || {}).nome || id;
     // perfil atual de quem está usando: a tela de gestão atualiza setores e permissões sem precisar relogar
     const eu = { perfil: L.perfil(u), setores: u.setores };
@@ -51,7 +55,7 @@ module.exports = async (req, res) => {
 
       if (acao === 'catalogo') {
         const cat = await L.lerCatalogo();
-        const itens = {}; (u.admin ? Object.keys(cat.itens) : u.deps).forEach(d => { if (cat.itens[d]) itens[d] = cat.itens[d]; });
+        const itens = {}; (cadastra ? Object.keys(cat.itens) : u.deps).forEach(d => { if (cat.itens[d]) itens[d] = cat.itens[d]; });
         return res.status(200).json({ v: cat.v, catalogo: { t: cat.t, por: cat.por, itens }, salvo: cat.salvo, eu });
       }
 
@@ -139,7 +143,7 @@ module.exports = async (req, res) => {
 
     /* ---------- setores (só o administrador geral) ---------- */
     if (b.acao === 'setores') {
-      if (!u.admin) return res.status(403).json({ erro: 'admin' });
+      if (!cadastra) return res.status(403).json({ erro: 'admin' });
       const entrada = Array.isArray(b.lista) ? b.lista : null;
       if (!entrada || !entrada.length) return res.status(400).json({ erro: 'lista', msg: 'Arquivo sem setores.' });
       if (entrada.length > 40) return res.status(400).json({ erro: 'lista', msg: 'No máximo 40 setores.' });
@@ -177,7 +181,7 @@ module.exports = async (req, res) => {
       const itens = {};
       for (const d of Object.keys(entrada)) {
         if (!ativos.includes(d)) return res.status(400).json({ erro: 'setor', msg: 'Setor desconhecido ou desativado: ' + d });
-        if (!u.deps.includes(d)) return res.status(403).json({ erro: 'setor', msg: 'O setor ' + nomeSetor(d) + ' não é da sua área.' });
+        if (!cadastra && !u.deps.includes(d)) return res.status(403).json({ erro: 'setor', msg: 'O setor ' + nomeSetor(d) + ' não é da sua área.' });
         const lista = Array.isArray(entrada[d]) ? entrada[d] : [];
         const vistos = new Set(); itens[d] = [];
         for (const it of lista) {
@@ -262,17 +266,19 @@ module.exports = async (req, res) => {
       if (exporta && !u.admin && !u.exporta) return res.status(403).json({ erro: 'exporta', msg: 'Você não tem permissão de download para repassar.' });
       const planilha = typeof b.planilha === 'boolean' ? b.planilha : (atual ? !!atual.planilha : false);
       if (planilha && !u.admin && !u.planilha && !(atual && atual.planilha)) return res.status(403).json({ erro: 'planilha', msg: 'Você não tem permissão do arquivo da planilha para repassar.' });
+      // cadastrar setores e insumos: só o administrador geral liga ou desliga
+      const cadastro = u.admin && typeof b.cadastro === 'boolean' ? b.cadastro : (atual ? !!atual.cadastro : false);
       const senha = b.senha != null ? String(b.senha) : '';
       if ((novo || senha) && senha.length < L.SENHA_MIN) return res.status(400).json({ erro: 'senha', msg: 'A senha precisa ter pelo menos ' + L.SENHA_MIN + ' caracteres.' });
 
       const rec = atual ? { ...atual } : { criado: agora, v: 0 };
-      rec.nome = nome; rec.deps = deps; rec.ativo = ativo; rec.exporta = exporta; rec.planilha = planilha; rec.papel = papel; rec.resp = resp;
+      rec.nome = nome; rec.deps = deps; rec.ativo = ativo; rec.exporta = exporta; rec.planilha = planilha; rec.cadastro = cadastro; rec.papel = papel; rec.resp = resp;
       if (senha) { Object.assign(rec, L.hashSenha(senha)); }
       if (!novo && (senha || (atual.ativo && !ativo))) rec.v = (rec.v || 0) + 1;   // derruba sessões abertas
 
       const nomeResp = r => r === L.ADMIN_U ? 'administrador geral' : ((lista.find(x => x.login === r) || {}).r || {}).nome || r;
       const mud = [];
-      if (novo) mud.push('Criou ' + (papel === 'gestor' ? 'o gestor de área ' : 'o usuário ') + nome + ' (' + login + ') com setores: ' + L.nomesDeps(deps, u.setores) + (exporta ? ' e download da contagem' : '') + (planilha ? (exporta ? ' e' : ' e download do') + ' arquivo da planilha' : '') + (papel === 'func' && resp !== L.ADMIN_U ? ', na área de ' + nomeResp(resp) : ''));
+      if (novo) mud.push('Criou ' + (papel === 'gestor' ? 'o gestor de área ' : 'o usuário ') + nome + ' (' + login + ') com setores: ' + L.nomesDeps(deps, u.setores) + (exporta ? ' e download da contagem' : '') + (planilha ? (exporta ? ' e' : ' e download do') + ' arquivo da planilha' : '') + (cadastro ? ', podendo cadastrar setores e insumos' : '') + (papel === 'func' && resp !== L.ADMIN_U ? ', na área de ' + nomeResp(resp) : ''));
       else {
         if (atual.nome !== nome) mud.push('Renomeou ' + atual.nome + ' para ' + nome);
         if (papelDe(atual) !== papel) mud.push(papel === 'gestor' ? 'Tornou ' + nome + ' gestor de área' : 'Tornou ' + nome + ' funcionário (deixou de ser gestor)');
@@ -281,6 +287,7 @@ module.exports = async (req, res) => {
         if (atual.ativo !== ativo) mud.push((ativo ? 'Liberou' : 'Bloqueou') + ' o acesso de ' + nome);
         if (!!atual.exporta !== exporta) mud.push((exporta ? 'Liberou' : 'Retirou') + ' o download da contagem para ' + nome);
         if (!!atual.planilha !== planilha) mud.push((planilha ? 'Liberou' : 'Retirou') + ' o arquivo da planilha para ' + nome);
+        if (!!atual.cadastro !== cadastro) mud.push((cadastro ? 'Liberou' : 'Retirou') + ' o cadastro de setores e insumos para ' + nome);
         if (senha) mud.push('Trocou a senha de ' + nome);
       }
       const cmds = [['HSET', 'usuarios', login, JSON.stringify(rec)]];

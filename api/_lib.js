@@ -72,7 +72,10 @@ function conferirToken(tok) {
   try { const p = JSON.parse(Buffer.from(b, 'base64url').toString()); return p.exp > Date.now() ? p : null; }
   catch (e) { return null; }
 }
-const novoToken = (u, sid) => assinar({ u: u.login, v: u.v || 0, s: sid, exp: Date.now() + SESSAO_DIAS * 86400000 });
+// pl: sessão da planilha de contagem (macros do Excel). Não ocupa a vez do aparelho: a pessoa pode
+// estar com o app aberto no celular e usar a planilha ao mesmo tempo. Só lê e envia listas, não grava contagem.
+const novoToken = (u, sid, pl) => assinar({ u: u.login, v: u.v || 0, s: sid, exp: Date.now() + SESSAO_DIAS * 86400000, ...(pl ? { pl: 1 } : {}) });
+const podePlanilha = u => !!(u.admin || u.planilha || u.cadastro || u.papel === 'gestor');
 const novoSid = () => crypto.randomBytes(12).toString('hex');
 function aparelho(req) {
   const ua = String(req.headers['user-agent'] || '');
@@ -132,6 +135,14 @@ async function exigirUsuario(req, res, opcoes) {
   if ((u.v || 0) !== (p.v || 0)) { res.status(401).json({ erro: 'sessao' }); return null; }
   normalizar(u, setores);
   u.sid = p.s; u.foraDeSessao = false;
+  if (p.pl && !u.admin) {
+    if (!podePlanilha(u)) { res.status(401).json({ erro: 'sessao' }); return null; }
+    // "Encerrar sessão" feito pelo administrador depois desta entrada também derruba a planilha
+    if (sess && sess.sid === SID_ENCERRADA && sess.t > p.exp - SESSAO_DIAS * 86400000) { res.status(401).json({ erro: 'encerrada' }); return null; }
+    if (escrita) { res.status(403).json({ erro: 'planilha', msg: 'A sessão da planilha não grava contagens.' }); return null; }
+    u.planilhaSessao = true;
+    return u;
+  }
   if (!u.admin) {
     if (sess && sess.sid !== p.s) {
       if (!escrita) { res.status(401).json({ erro: sess.sid === SID_ENCERRADA ? 'encerrada' : 'outra_sessao', ap: sess.ap || '' }); return null; }
@@ -215,7 +226,7 @@ module.exports = {
   BASE, LOG_DIAS, CONT_VALIDADE, ADMIN_U, ADMIN_S, SENHA_MIN, RE_SETOR, RE_CHAVE, configOk, redis, json, hash, nk,
   parseSetores, lerSetores, idsAtivos, nomesDeps, lerCatalogo,
   SID_ENCERRADA, sessaoLivre, novoToken, novoSid, aparelho, ip, cmdSessao, SESSAO_TTL, conferirToken, hashSenha, senhaConfere, iguais,
-  mestre, normalizar, perfil, gestorOuAdmin, exigirUsuario,
+  mestre, normalizar, perfil, gestorOuAdmin, exigirUsuario, podePlanilha,
   diaSP, horaSP, scoreData, cmdsDatas, garantirDatas, referencias,
   cmdsLog, ultimosDias, setorDoEvento, base, corpo, DB_OK: () => !!(DB_URL && DB_TOKEN)
 };

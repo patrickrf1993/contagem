@@ -65,6 +65,12 @@ module.exports = async (req, res) => {
     if (!u.ativo) return res.status(403).json({ erro: 'bloqueado' });
     L.normalizar(u, setores);
 
+    // macro da planilha: sessão à parte, que não trava nem derruba o app aberto no celular
+    if (b.tipo === 'planilha') {
+      if (!L.podePlanilha(u)) return res.status(403).json({ erro: 'planilha', msg: 'Sua conta não tem acesso pela planilha. Peça ao administrador para liberar "Arquivo da planilha".' });
+      await L.redis([['DEL', kFalha], ['DEL', kFalhaU]].concat(L.cmdsLog({ t: Date.now(), u: u.login, nome: u.nome, acao: 'entrou', detalhe: 'planilha de contagem (Excel)' })));
+      return res.status(200).json({ token: L.novoToken(u, 'planilha', true), perfil: L.perfil(u) });
+    }
     const ap = L.aparelho(req);
     if (!u.admin && !L.sessaoLivre(sess)) {
       // mesmo aparelho reabrindo (mesmo token guardado) pode continuar
